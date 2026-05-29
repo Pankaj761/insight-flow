@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>InsightFlow — Live Research</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --card: #1a2332;
+      --border: #2d3a4f;
+      --text: #e7ecf3;
+      --muted: #8b9cb3;
+      --accent: #3b82f6;
+      --done: #22c55e;
+      --active: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "SF Pro Text", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 1.5rem;
+      line-height: 1.5;
+    }
+    h1 { font-size: 1.35rem; margin: 0 0 0.25rem; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 1.5rem; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.35rem; }
+    input, select {
+      width: 100%;
+      padding: 0.6rem 0.75rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 1rem;
+    }
+    .row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem; }
+    @media (max-width: 700px) { .row { grid-template-columns: 1fr; } }
+    button {
+      margin-top: 0.75rem;
+      padding: 0.65rem 1.25rem;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      cursor: pointer;
+      width: 100%;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 0.5rem;
+      margin: 1rem 0;
+    }
+    .step {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.6rem;
+      font-size: 0.8rem;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .step.done { border-color: var(--done); background: rgba(34,197,94,0.1); }
+    .step.active { border-color: var(--active); background: rgba(245,158,11,0.15); animation: pulse 1.2s infinite; }
+    .step .name { font-weight: 600; }
+    .step .desc { color: var(--muted); font-size: 0.72rem; margin-top: 0.2rem; }
+    @keyframes pulse { 50% { opacity: 0.85; } }
+    .status-badge {
+      display: inline-block;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .status-badge.running { background: rgba(245,158,11,0.2); color: var(--active); }
+    .status-badge.completed { background: rgba(34,197,94,0.2); color: var(--done); }
+    .status-badge.failed { background: rgba(239,68,68,0.2); color: var(--err); }
+    .status-badge.pending { background: rgba(139,156,179,0.2); color: var(--muted); }
+    #events {
+      max-height: 220px;
+      overflow-y: auto;
+      font-family: ui-monospace, monospace;
+      font-size: 0.75rem;
+    }
+    .event { padding: 0.35rem 0; border-bottom: 1px solid var(--border); }
+    .event .node { color: var(--accent); }
+    .errors { color: var(--err); font-size: 0.85rem; }
+    #report-preview {
+      white-space: pre-wrap;
+      font-size: 0.85rem;
+      max-height: 320px;
+      overflow-y: auto;
+      background: var(--bg);
+      padding: 0.75rem;
+      border-radius: 8px;
+      display: none;
+    }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <h1>InsightFlow</h1>
+  <p class="sub">Watch the research pipeline run step by step</p>
+
+  <div class="card" id="form-card">
+    <label for="topic">Research topic</label>
+    <input id="topic" type="text" placeholder="Why India struggles in jet engine manufacturing" />
+    <div class="row" style="margin-top: 0.75rem">
+      <div>
+        <label for="llm">LLM</label>
+        <select id="llm">
+          <option value="ollama">ollama</option>
+          <option value="groq">groq</option>
+        </select>
+      </div>
+      <div>
+        <label for="search">Search</label>
+        <select id="search">
+          <option value="duckduckgo">duckduckgo</option>
+          <option value="tavily">tavily</option>
+          <option value="serper">serper</option>
+        </select>
+      </div>
+      <div>
+        <label for="job-id">Job ID (optional)</label>
+        <input id="job-id" type="text" placeholder="watch existing run" />
+      </div>
+    </div>
+    <button id="submit">Start research</button>
+    <button id="watch" type="button" style="margin-top:0.5rem;background:#374151">Watch job ID</button>
+  </div>
+
+  <div class="card" id="live-card" style="display: none">
+    <div>
+      Job: <strong id="display-job">—</strong>
+      <span class="status-badge pending" id="status-badge">—</span>
+    </div>
+    <p id="display-topic" style="color: var(--muted); font-size: 0.9rem"></p>
+    <div class="pipeline" id="pipeline"></div>
+    <h3 style="font-size: 0.95rem; margin: 1rem 0 0.5rem">Live log</h3>
+    <div id="events"></div>
+    <div class="errors" id="errors"></div>
+    <h3 style="font-size: 0.95rem; margin: 1rem 0 0.5rem">Report</h3>
+    <pre id="report-preview"></pre>
+    <p style="margin-top: 0.75rem; font-size: 0.85rem">
+      <a id="docs-link" href="/docs" target="_blank">API docs</a> ·
+      <a id="job-json-link" href="#" target="_blank">Full JSON</a>
+    </p>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    let pollTimer = null;
+    let currentJob = params.get("job") || "";
+
+    const el = (id) => document.getElementById(id);
+
+    function renderPipeline(pipeline) {
+      el("pipeline").innerHTML = (pipeline || [])
+        .map(
+          (s) =>
+            `<div class="step ${s.status}">
+              <div class="name">${s.label}</div>
+              <div class="desc">${s.desc}</div>
+            </div>`
+        )
+        .join("");
+    }
+
+    function renderEvents(events) {
+      el("events").innerHTML = (events || [])
+        .slice()
+        .reverse()
+        .map(
+          (e) =>
+            `<div class="event">
+              <span class="node">${e.node}</span>
+              ${e.update_keys ? " → " + e.update_keys.join(", ") : ""}
+              ${e.summary?.urls_added != null ? ` (${e.summary.urls_added} urls)` : ""}
+              ${e.summary?.chunks_added != null ? ` (${e.summary.chunks_added} chunks)` : ""}
+              ${e.summary?.facts_added != null ? ` (${e.summary.facts_added} facts)` : ""}
+            </div>`
+        )
+        .join("") || "<div class='event'>Waiting for first step…</div>";
+    }
+
+    async function pollLive(jobId) {
+      const res = await fetch(`/research/${jobId}/live`);
+      if (!res.ok) return;
+      const data = await res.json();
+
+      el("display-job").textContent = jobId;
+      el("display-topic").textContent = data.topic || "";
+      const badge = el("status-badge");
+      badge.textContent = data.status || "unknown";
+      badge.className = "status-badge " + (data.status || "pending");
+
+      renderPipeline(data.pipeline);
+      renderEvents(data.events);
+      const errs = data.errors || [];
+      el("errors").innerHTML = errs.length
+        ? "<strong>Errors:</strong><br>" + errs.map((e) => "• " + e).join("<br>")
+        : "";
+
+      if (data.status === "completed" || data.status === "failed") {
+        clearInterval(pollTimer);
+        pollTimer = null;
+        const jobRes = await fetch(`/research/${jobId}`);
+        if (jobRes.ok) {
+          const job = await jobRes.json();
+          if (job.final_report) {
+            el("report-preview").style.display = "block";
+            el("report-preview").textContent = job.final_report.slice(0, 8000);
+          }
+        }
+      }
+    }
+
+    function startWatching(jobId) {
+      currentJob = jobId;
+      el("job-id").value = jobId;
+      el("live-card").style.display = "block";
+      el("job-json-link").href = `/research/${jobId}`;
+      history.replaceState(null, "", `?job=${jobId}`);
+      if (pollTimer) clearInterval(pollTimer);
+      pollLive(jobId);
+      pollTimer = setInterval(() => pollLive(jobId), 1000);
+    }
+
+    el("submit").onclick = async () => {
+      const topic = el("topic").value.trim();
+      if (!topic) return alert("Enter a topic");
+      el("submit").disabled = true;
+      try {
+        const res = await fetch("/research", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            topic,
+            llm: el("llm").value,
+            search: el("search").value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Request failed");
+        startWatching(data.job_id);
+      } catch (e) {
+        alert(e.message);
+      } finally {
+        el("submit").disabled = false;
+      }
+    };
+
+    el("watch").onclick = () => {
+      const id = el("job-id").value.trim();
+      if (id) startWatching(id);
+    };
+
+    if (currentJob) {
+      el("job-id").value = currentJob;
+      startWatching(currentJob);
+    }
+  </script>
+</body>
+</html>

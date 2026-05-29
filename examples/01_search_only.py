@@ -21,7 +21,7 @@ def main() -> None:
     print(f"Query: {query}\n")
 
     provider = get_search_provider()
-    results = provider.search(query, max_results=5)
+    results = provider.search(query, max_results=15)
 
     if not results:
         print("No results. Try another query or check network / API keys.")

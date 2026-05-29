@@ -19,8 +19,9 @@ insightflow research "Why India struggles in jet engine manufacturing" \
 # With Groq + Tavily
 insightflow research "..." --llm groq --search tavily
 
-# API server
-uvicorn insightflow.api.main:app --reload --port 8000
+# API server + live visual dashboard
+insightflow serve --port 8000
+# Open http://localhost:8000/dashboard
 ```
 
 ## Documentation
@@ -33,7 +34,14 @@ uvicorn insightflow.api.main:app --reload --port 8000
 | [examples/README.md](examples/README.md) | Small scripts — one concept per file |
 | [.env.example](.env.example) | Environment variables |
 
-**Trace a full run (see each graph node):**
+**Visual dashboard (see each step live when using the API):**
+
+```bash
+insightflow serve --port 8000
+# Browser: http://localhost:8000/dashboard
+```
+
+**Trace in terminal / files:**
 
 ```bash
 insightflow research "your topic" --llm ollama --search duckduckgo --trace

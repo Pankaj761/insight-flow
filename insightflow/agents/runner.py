@@ -13,6 +13,7 @@ This is the pattern used by production apps: thin runner, fat graph.
 import json
 import logging
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
@@ -20,6 +21,8 @@ from insightflow.config import Settings, get_settings
 from insightflow.graph.build import build_research_graph
 from insightflow.llm.factory import get_llm
 from insightflow.state import initial_state
+from insightflow.jobs_store import register_memory_job
+from insightflow.live import init_live, set_live_status
 from insightflow.tools.search import get_search_provider
 from insightflow.trace import stream_graph_with_trace
 
@@ -57,32 +60,39 @@ class ResearchRunner:
         *,
         trace: bool = False,
         trace_console: bool = False,
+        visual: bool = False,
     ) -> dict[str, Any]:
         """
         Execute full pipeline synchronously.
 
-        trace=True writes outputs/{run_id}/trace.jsonl (one line per graph node).
-        trace_console=True also prints each step to the terminal.
+        visual=True (default for API): stream graph + events.jsonl for dashboard.
+        trace=True also writes trace.jsonl; trace_console prints steps in terminal.
         """
         run_id = run_id or str(uuid.uuid4())[:8]
         state = initial_state(topic, run_id)
 
         output_dir = Path(self.settings.output_dir) / run_id
         output_dir.mkdir(parents=True, exist_ok=True)
+        events_path = output_dir / "events.jsonl"
 
         logger.info("Starting research run %s: %s", run_id, topic)
-        if trace:
-            logger.info("Trace enabled → %s", output_dir / "trace.jsonl")
+        stream_run = visual or trace
+
+        if stream_run:
+            init_live(run_id, topic)
             if trace_console:
                 print("\n--- Graph trace (node → state keys updated) ---")
             final_state = stream_graph_with_trace(
                 self.graph,
                 state,
-                output_dir / "trace.jsonl",
+                trace_path=output_dir / "trace.jsonl" if trace else None,
+                events_path=events_path,
+                run_id=run_id,
                 print_to_console=trace_console,
             )
             if trace_console:
                 print("--- End trace ---\n")
+            set_live_status(run_id, "completed")
         else:
             final_state = self.graph.invoke(state)
 
@@ -111,6 +121,18 @@ class ResearchRunner:
         )
 
         logger.info("Research complete. Output: %s", output_dir)
+        register_memory_job(
+            {
+                "job_id": run_id,
+                "status": "completed",
+                "topic": topic,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "completed_at": datetime.now(timezone.utc).isoformat(),
+                "output_dir": str(output_dir),
+                "errors": final_state.get("errors", []),
+                "source": "cli",
+            }
+        )
         result: dict[str, Any] = {
             "run_id": run_id,
             "output_dir": str(output_dir),
@@ -120,4 +142,7 @@ class ResearchRunner:
         }
         if trace:
             result["trace_file"] = str(output_dir / "trace.jsonl")
+        if stream_run:
+            result["events_file"] = str(events_path)
+            result["dashboard_url"] = f"/dashboard?job={run_id}"
         return result
