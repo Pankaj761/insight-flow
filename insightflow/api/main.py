@@ -1,4 +1,12 @@
-"""FastAPI application entrypoint."""
+"""
+FastAPI application — HTTP API around the same research graph as the CLI.
+
+CONCEPT: Production-style serving
+  Long-running research jobs should not block HTTP threads.
+  routes.py uses asyncio.create_task + asyncio.to_thread for that pattern.
+
+Docs UI: http://localhost:8000/docs
+"""
 
 from fastapi import FastAPI
 
@@ -16,4 +24,5 @@ app.include_router(router)
 
 @app.get("/health")
 async def health() -> dict:
+    """Liveness check for deployments and manual verification."""
     return {"status": "ok", "version": __version__}

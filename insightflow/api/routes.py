@@ -1,4 +1,16 @@
-"""FastAPI routes for research jobs."""
+"""
+FastAPI routes — async job API for research.
+
+CONCEPT: Job pattern (poll, don't block)
+  POST /research → returns job_id immediately
+  GET /research/{job_id} → poll until status is completed or failed
+
+CONCEPT: In-memory job store (v1)
+  _jobs dict is simple for learning; production would use Redis/Postgres.
+
+Why asyncio.to_thread(runner.run)?
+  graph.invoke() is synchronous/blocking — run in thread pool so FastAPI stays responsive.
+"""
 
 import asyncio
 import uuid
@@ -22,6 +34,8 @@ class JobStatus(str, Enum):
 
 
 class ResearchRequest(BaseModel):
+    """Request body — validated by Pydantic before job starts."""
+
     topic: str = Field(..., min_length=3, max_length=500)
     llm: str | None = Field(default=None, pattern="^(groq|ollama)$")
     search: str | None = Field(
@@ -47,7 +61,7 @@ class ResearchJobDetail(BaseModel):
     errors: list[str] = Field(default_factory=list)
 
 
-# In-memory job store (v1)
+# Module-level store — survives until server restarts (fine for local dev)
 _jobs: dict[str, dict[str, Any]] = {}
 
 
@@ -57,6 +71,7 @@ async def _run_research_job(
     llm: str | None,
     search: str | None,
 ) -> None:
+    """Background worker — updates _jobs[job_id] when done."""
     _jobs[job_id]["status"] = JobStatus.running
     try:
         runner = ResearchRunner(
@@ -86,6 +101,7 @@ async def _run_research_job(
 
 @router.post("", response_model=ResearchJobResponse)
 async def create_research(request: ResearchRequest) -> ResearchJobResponse:
+    """Enqueue a research job; poll GET /research/{job_id} for results."""
     job_id = str(uuid.uuid4())[:8]
     _jobs[job_id] = {
         "job_id": job_id,
@@ -108,6 +124,7 @@ async def create_research(request: ResearchRequest) -> ResearchJobResponse:
 
 @router.get("/{job_id}", response_model=ResearchJobDetail)
 async def get_research(job_id: str) -> ResearchJobDetail:
+    """Get job status and report when completed."""
     job = _jobs.get(job_id)
     if not job:
         raise HTTPException(status_code=404, detail=f"Job {job_id} not found")

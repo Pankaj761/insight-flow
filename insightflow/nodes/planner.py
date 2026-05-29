@@ -1,4 +1,17 @@
-"""Planner node: generate search queries for the research topic."""
+"""
+Graph node: Planner agent — turn a topic into search queries.
+
+CONCEPT: Planning agent
+  First "reasoning" step: LLM decides WHAT to search before searching.
+  Better than a single generic query — covers challenges, history, news, etc.
+
+CONCEPT: Fallback
+  If LLM fails (offline, rate limit), hardcoded query templates keep the pipeline running.
+  Production agents always need a degrade path.
+
+Input state:  topic
+Output state: search_queries (list, merged via reducer)
+"""
 
 import logging
 
@@ -17,6 +30,7 @@ Output only the structured queries."""
 
 
 def _fallback_queries(topic: str) -> list[str]:
+    """Template queries when LLM is unavailable — still teaches the pipeline shape."""
     return [
         f"{topic} challenges",
         f"{topic} history",
@@ -26,6 +40,11 @@ def _fallback_queries(topic: str) -> list[str]:
 
 
 def planner_node(state: ResearchState, llm: BaseChatModel) -> dict:
+    """
+    LangGraph node signature: (state) -> partial state update.
+
+    llm is injected via functools.partial in graph/build.py.
+    """
     topic = state.get("topic", "")
     if not topic:
         return {"errors": ["Missing topic in state"]}

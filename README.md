@@ -28,9 +28,17 @@ uvicorn insightflow.api.main:app --reload --port 8000
 | Doc | Purpose |
 |-----|---------|
 | [docs/LEARNING_GUIDE.md](docs/LEARNING_GUIDE.md) | **Main learning doc** — architecture, file map, chapters, run/test/verify |
+| [docs/GLOSSARY.md](docs/GLOSSARY.md) | Terms (state, RAG, router, …) → which file to read |
+| [docs/LABS.md](docs/LABS.md) | Hands-on exercises with checklists |
+| [examples/README.md](examples/README.md) | Small scripts — one concept per file |
 | [.env.example](.env.example) | Environment variables |
-| [docs/LEARNING_GUIDE.md#10-run-tests-automated-verification](docs/LEARNING_GUIDE.md#10-run-tests-automated-verification) | How to run `pytest` |
-| [docs/LEARNING_GUIDE.md#11-verification-checklist-end-to-end](docs/LEARNING_GUIDE.md#11-verification-checklist-end-to-end) | End-to-end checklist |
+
+**Trace a full run (see each graph node):**
+
+```bash
+insightflow research "your topic" --llm ollama --search duckduckgo --trace
+# → outputs/{run_id}/trace.jsonl
+```
 
 ## Learning curriculum (short)
 
@@ -66,6 +74,7 @@ Each run writes to `outputs/{run_id}/`:
 
 - `report.md` — human-readable report
 - `report.json` — structured facts and citations
+- `trace.jsonl` — per-node log (with `--trace` only)
 
 ## Phase 2 ideas
 

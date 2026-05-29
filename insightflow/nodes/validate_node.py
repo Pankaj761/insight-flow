@@ -1,4 +1,16 @@
-"""Validate node: cross-check facts across sources with LLM."""
+"""
+Graph node: Fact validator — LLM extracts claims with confidence and citations.
+
+CONCEPT: Multi-source reasoning
+  Feeds multiple scraped articles; model compares and assigns confidence.
+  supporting_urls = traceability (required for trustworthy research reports).
+
+CONCEPT: Structured output
+  Returns FactsOutput (Pydantic) → stored as dicts in validated_facts.
+
+This is the "validation" step in the plan — not a separate fact-check API, but
+cross-checking consistency across sources in one LLM pass.
+"""
 
 import logging
 
@@ -26,6 +38,7 @@ def validate_node(state: ResearchState, llm: BaseChatModel) -> dict:
     if not chunks:
         return {"errors": ["No content for validation"]}
 
+    # Truncate per chunk to stay within context limits
     content_parts = []
     for chunk in chunks[:10]:
         content_parts.append(

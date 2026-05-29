@@ -1,4 +1,14 @@
-"""Run the research graph and persist outputs."""
+"""
+Research runner — glue between CLI/API and the LangGraph.
+
+CONCEPT: Agent orchestrator
+  Does not implement research logic itself; it:
+  1) Builds LLM + search + compiled graph
+  2) Calls graph.invoke(initial_state) OR graph.stream() with trace
+  3) Persists outputs to disk
+
+This is the pattern used by production apps: thin runner, fat graph.
+"""
 
 import json
 import logging
@@ -11,12 +21,17 @@ from insightflow.graph.build import build_research_graph
 from insightflow.llm.factory import get_llm
 from insightflow.state import initial_state
 from insightflow.tools.search import get_search_provider
+from insightflow.trace import stream_graph_with_trace
 
 logger = logging.getLogger(__name__)
 
 
 class ResearchRunner:
-    """Orchestrates a full research run."""
+    """
+    One instance per configuration (llm + search providers).
+
+    Reuse for multiple topics; graph is compiled once in __init__.
+    """
 
     def __init__(
         self,
@@ -35,15 +50,41 @@ class ResearchRunner:
             provider_name=self.search_provider_name,
         )
 
-    def run(self, topic: str, run_id: str | None = None) -> dict[str, Any]:
+    def run(
+        self,
+        topic: str,
+        run_id: str | None = None,
+        *,
+        trace: bool = False,
+        trace_console: bool = False,
+    ) -> dict[str, Any]:
+        """
+        Execute full pipeline synchronously.
+
+        trace=True writes outputs/{run_id}/trace.jsonl (one line per graph node).
+        trace_console=True also prints each step to the terminal.
+        """
         run_id = run_id or str(uuid.uuid4())[:8]
         state = initial_state(topic, run_id)
 
-        logger.info("Starting research run %s: %s", run_id, topic)
-        final_state = self.graph.invoke(state)
-
         output_dir = Path(self.settings.output_dir) / run_id
         output_dir.mkdir(parents=True, exist_ok=True)
+
+        logger.info("Starting research run %s: %s", run_id, topic)
+        if trace:
+            logger.info("Trace enabled → %s", output_dir / "trace.jsonl")
+            if trace_console:
+                print("\n--- Graph trace (node → state keys updated) ---")
+            final_state = stream_graph_with_trace(
+                self.graph,
+                state,
+                output_dir / "trace.jsonl",
+                print_to_console=trace_console,
+            )
+            if trace_console:
+                print("--- End trace ---\n")
+        else:
+            final_state = self.graph.invoke(state)
 
         report_md = final_state.get("final_report", "")
         report_json = final_state.get("report_json", {})
@@ -70,10 +111,13 @@ class ResearchRunner:
         )
 
         logger.info("Research complete. Output: %s", output_dir)
-        return {
+        result: dict[str, Any] = {
             "run_id": run_id,
             "output_dir": str(output_dir),
             "final_report": report_md,
             "report_json": report_json,
             "errors": final_state.get("errors", []),
         }
+        if trace:
+            result["trace_file"] = str(output_dir / "trace.jsonl")
+        return result

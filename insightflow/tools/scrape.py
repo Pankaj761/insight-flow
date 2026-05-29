@@ -1,4 +1,12 @@
-"""Fetch URLs and extract readable article text."""
+"""
+Web scraper tool — turn URLs into plain text for the LLM.
+
+CONCEPT: Tool (side effect)
+  Fetches external data the model cannot access on its own.
+  httpx = HTTP client; trafilatura = strip ads/nav and extract article body.
+
+Why not feed raw HTML to the LLM? Too noisy, wastes tokens, hurts quality.
+"""
 
 import logging
 from dataclasses import dataclass
@@ -13,6 +21,8 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class ScrapedPage:
+    """Result of one URL fetch — success flag lets the graph retry or skip."""
+
     url: str
     title: str
     text: str
@@ -21,11 +31,16 @@ class ScrapedPage:
 
 
 def _is_pdf(url: str) -> bool:
+    # PDF parsing is Phase 2 — skip early to avoid binary garbage in pipeline
     return url.lower().rstrip("/").endswith(".pdf")
 
 
 def scrape_url(url: str, timeout: int | None = None) -> ScrapedPage:
-    """Fetch a single URL and extract main text content."""
+    """
+    Fetch one page and extract readable article text.
+
+    User-Agent: some sites block default python-requests clients.
+    """
     settings = get_settings()
     timeout = timeout or settings.scrape_timeout
 
@@ -51,6 +66,7 @@ def scrape_url(url: str, timeout: int | None = None) -> ScrapedPage:
         logger.warning("Scrape failed for %s: %s", url, exc)
         return ScrapedPage(url=url, title="", text="", success=False, error=str(exc))
 
+    # trafilatura: main-content extraction (better than BeautifulSoup alone for articles)
     extracted = trafilatura.extract(
         html,
         include_comments=False,
@@ -73,5 +89,5 @@ def scrape_url(url: str, timeout: int | None = None) -> ScrapedPage:
 
 
 def scrape_urls(urls: list[str], timeout: int | None = None) -> list[ScrapedPage]:
-    """Scrape multiple URLs sequentially."""
+    """Scrape multiple URLs sequentially (v1 — parallel scraping is Phase 2)."""
     return [scrape_url(u, timeout=timeout) for u in urls]

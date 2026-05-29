@@ -1,4 +1,13 @@
-"""Web search providers: Tavily, Serper, DuckDuckGo."""
+"""
+Web search tools — find URLs before scraping.
+
+CONCEPT: Tool orchestration
+  Graph nodes don't call APIs directly; they use a SearchProvider "tool".
+  Same interface for Tavily, Serper, DuckDuckGo — swap via SEARCH_PROVIDER env.
+
+CONCEPT: Protocol (structural typing)
+  SearchProvider defines .search() without inheritance — any class with that method works.
+"""
 
 from dataclasses import dataclass
 from typing import Literal, Protocol
@@ -10,16 +19,26 @@ from insightflow.config import Settings, get_settings
 
 @dataclass
 class SearchResult:
+    """Normalized result — every provider maps into this shape."""
+
     url: str
     title: str
     snippet: str
 
 
 class SearchProvider(Protocol):
+    """Contract for search backends. Used by search_node."""
+
     def search(self, query: str, max_results: int = 5) -> list[SearchResult]: ...
 
 
 class TavilySearch:
+    """
+    Tavily — search API built for AI agents (clean snippets, citations).
+
+    Needs: TAVILY_API_KEY
+    """
+
     def __init__(self, api_key: str):
         self._api_key = api_key
 
@@ -43,6 +62,12 @@ class TavilySearch:
 
 
 class SerperSearch:
+    """
+    Serper — Google search results as JSON.
+
+    Needs: SERPER_API_KEY
+    """
+
     def __init__(self, api_key: str):
         self._api_key = api_key
 
@@ -71,6 +96,12 @@ class SerperSearch:
 
 
 class DuckDuckGoSearch:
+    """
+    DuckDuckGo — free, no API key (best for local learning).
+
+    Uses duckduckgo-search library; backend="html" avoids brittle Bing proxy.
+    """
+
     def search(self, query: str, max_results: int = 5) -> list[SearchResult]:
         from duckduckgo_search import DDGS
 
@@ -93,6 +124,11 @@ def get_search_provider(
     provider: Literal["tavily", "serper", "duckduckgo"] | None = None,
     settings: Settings | None = None,
 ) -> SearchProvider:
+    """
+    Factory — pick implementation from env or CLI override.
+
+    Pattern: same as get_llm() — configuration drives behavior, not if/else in nodes.
+    """
     settings = settings or get_settings()
     provider = provider or settings.search_provider
 

@@ -1,4 +1,15 @@
-"""Search node: run queries and collect URLs/sources."""
+"""
+Graph node: Search — run planner queries through the search tool.
+
+CONCEPT: Tool orchestration
+  Node calls SearchProvider.search() — same code regardless of Tavily/Serper/DDG.
+
+CONCEPT: Deduplication + caps
+  seen_urls avoids duplicates across queries; MAX_URLS limits scrape cost/time.
+
+Input:  search_queries (or auto-fallback from topic)
+Output: urls, sources
+"""
 
 import logging
 from typing import Literal
@@ -20,6 +31,7 @@ def search_node(
 
     queries = state.get("search_queries") or []
     if not queries:
+        # Safety net if planner was skipped or returned empty
         topic = state.get("topic", "")
         queries = [
             f"{topic} challenges",

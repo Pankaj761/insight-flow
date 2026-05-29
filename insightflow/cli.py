@@ -1,4 +1,12 @@
-"""CLI entrypoint for InsightFlow."""
+"""
+CLI entrypoint — run research from the terminal.
+
+CONCEPT: Typer
+  Wraps Python functions as CLI commands with --flags and help text.
+  Registered in pyproject.toml as `insightflow` script.
+
+Flow: research command → ResearchRunner → LangGraph → files in outputs/
+"""
 
 import logging
 from typing import Optional
@@ -35,6 +43,11 @@ def research(
         None, "--output", help="Output directory base path"
     ),
     verbose: bool = typer.Option(False, "--verbose", "-v"),
+    trace: bool = typer.Option(
+        False,
+        "--trace",
+        help="Write outputs/{run_id}/trace.jsonl — one line per graph node (for learning)",
+    ),
 ) -> None:
     """Research a topic and generate a validated report."""
     _setup_logging(verbose)
@@ -45,6 +58,7 @@ def research(
     if output:
         settings.output_dir = output
 
+    # CLI flags override .env for this run only
     llm_provider = llm or settings.llm_provider  # type: ignore[assignment]
     search_provider = search or settings.search_provider  # type: ignore[assignment]
 
@@ -56,10 +70,12 @@ def research(
         search_provider=search_provider,  # type: ignore[arg-type]
         settings=settings,
     )
-    result = runner.run(topic)
+    result = runner.run(topic, trace=trace, trace_console=trace or verbose)
 
     typer.echo(f"\nDone! Run ID: {result['run_id']}")
     typer.echo(f"Output: {result['output_dir']}")
+    if result.get("trace_file"):
+        typer.echo(f"Trace:  {result['trace_file']}")
     if result.get("errors"):
         typer.echo(f"Warnings: {len(result['errors'])} issue(s)")
         for err in result["errors"][:5]:
@@ -79,7 +95,7 @@ def serve(
     port: int = typer.Option(8000, help="Bind port"),
     reload: bool = typer.Option(False, help="Enable auto-reload"),
 ) -> None:
-    """Start the FastAPI server."""
+    """Start the FastAPI server (same graph as CLI, async job API)."""
     import uvicorn
 
     uvicorn.run(

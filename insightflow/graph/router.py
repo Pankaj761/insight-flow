@@ -1,11 +1,27 @@
-"""Conditional routing for the research workflow graph."""
+"""
+Conditional routing — decide which node runs next based on state.
+
+CONCEPT: Graph orchestration (branching)
+  Unlike a linear script, LangGraph can loop (retry search) or exit early (no URLs).
+  These functions return a STRING label; build.py maps labels → next node names.
+
+CONCEPT: Retries
+  retry_count + MAX_RETRIES prevents infinite loops when search/scrape keeps failing.
+"""
 
 from insightflow.config import get_settings
 from insightflow.state import ResearchState
 
 
 def route_after_search(state: ResearchState) -> str:
-    """Route after search: retry if no URLs, else scrape."""
+    """
+    After search_node: do we have URLs to scrape?
+
+    Returns:
+      "scrape" — URLs found, continue pipeline
+      "retry_search" — no URLs yet, retries left → increment_retry → search again
+      "end_early" — gave up, write incomplete report
+    """
     settings = get_settings()
     urls = state.get("urls") or []
     retry_count = state.get("retry_count", 0)
@@ -18,7 +34,11 @@ def route_after_search(state: ResearchState) -> str:
 
 
 def route_after_scrape(state: ResearchState) -> str:
-    """Route after scrape: retry search if all failed, else extract."""
+    """
+    After scrape_node: did we get any readable text?
+
+    If URLs exist but all scrapes failed, retry search (maybe different results).
+    """
     settings = get_settings()
     chunks = state.get("extracted_chunks") or []
     urls = state.get("urls") or []
@@ -32,5 +52,5 @@ def route_after_scrape(state: ResearchState) -> str:
 
 
 def increment_retry(state: ResearchState) -> dict:
-    """Bump retry counter before looping back to search."""
+    """Small node whose only job is bump retry_count before looping to search."""
     return {"retry_count": state.get("retry_count", 0) + 1}

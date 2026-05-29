@@ -1,4 +1,12 @@
-"""RAG node: index chunks and attach retrieval context to state."""
+"""
+Graph node: RAG — index chunks and pull relevant context into state memory.
+
+CONCEPT: RAG in a workflow
+  Index AFTER scrape (we have documents) and BEFORE summarize/report (LLM uses context).
+  Retrieved text is appended to state["memory"] for downstream nodes.
+
+If embedding fails (Ollama down), errors are recorded but graph can continue.
+"""
 
 import logging
 
@@ -26,6 +34,7 @@ def rag_node(state: ResearchState) -> dict:
     context = ""
     if count > 0:
         try:
+            # Query = research topic → most relevant chunks across all sources
             context = store.retrieve_context(topic, k=5)
         except Exception as exc:
             logger.warning("RAG retrieval failed: %s", exc)

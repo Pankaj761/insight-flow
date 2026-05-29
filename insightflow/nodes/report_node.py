@@ -1,4 +1,14 @@
-"""Report node: generate final markdown and JSON report."""
+"""
+Graph node: Report generator — final markdown + JSON with citations.
+
+CONCEPT: Structured generation (again)
+  ReportOutput schema ensures sections: summary, challenges, findings, sources.
+
+CONCEPT: Fallback report
+  If LLM fails, build minimal ReportOutput from memory + facts so user always gets files.
+
+Output: final_report (str), report_json (dict) — written to disk by ResearchRunner.
+"""
 
 import logging
 
@@ -49,6 +59,7 @@ Sources:
             SYSTEM_PROMPT,
             user_prompt,
         )
+        # Backfill citations if LLM omitted them
         if not report.sources and sources:
             report.sources = [
                 Source(

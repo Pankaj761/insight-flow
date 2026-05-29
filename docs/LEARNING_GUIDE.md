@@ -2,6 +2,15 @@
 
 This document is your **map** for learning agentic AI by reading and running this codebase. Read it top to bottom once, then use the [chapter-by-chapter path](#7-learn-in-order-recommended) to go deep.
 
+**In-code explanations:** Every main module has a docstring at the top explaining **what it is for**, **why we use it**, and **which concept** it teaches (e.g. structured state, RAG, routing). Open any file under `insightflow/` and read the header comment first.
+
+| Extra learning material | File |
+|-------------------------|------|
+| Glossary (terms → files) | [docs/GLOSSARY.md](GLOSSARY.md) |
+| Hands-on exercises | [docs/LABS.md](LABS.md) |
+| Small single-concept scripts | [examples/README.md](../examples/README.md) |
+| Per-node run log | `outputs/{run_id}/trace.jsonl` via `--trace` |
+
 ---
 
 ## 1. What this project is
@@ -62,7 +71,10 @@ All paths compile the same graph via `build_research_graph()` in `insightflow/gr
 ```text
 InsightFlow/
 ├── docs/
-│   └── LEARNING_GUIDE.md          ← you are here
+│   ├── LEARNING_GUIDE.md          ← you are here
+│   ├── GLOSSARY.md                ← terms cheat sheet
+│   └── LABS.md                    ← hands-on exercises
+├── examples/                      ← run one concept at a time (01–05)
 ├── .env.example                   ← copy to .env and fill keys
 ├── pyproject.toml                 ← dependencies + `insightflow` CLI command
 ├── README.md                      ← quick start (short)
@@ -98,21 +110,25 @@ InsightFlow/
 │   │
 │   ├── agents/
 │   │   └── runner.py              ← runs graph, saves outputs/{run_id}/
+│   ├── trace.py                   ← stream graph → trace.jsonl (--trace)
 │   │
 │   └── api/
 │       ├── main.py                ← FastAPI app + /health
 │       └── routes.py              ← POST/GET /research (in-memory jobs)
 │
+├── examples/                      ← 01–05 single-concept scripts
 ├── tests/                         ← automated verification
 │   ├── test_router.py
 │   ├── test_search_duckduckgo.py
-│   └── test_graph_smoke.py
+│   ├── test_graph_smoke.py
+│   └── test_trace.py
 │
 └── outputs/                       ← created per run (gitignored)
     └── {run_id}/
         ├── report.md
         ├── report.json
-        └── state_snapshot.json
+        ├── state_snapshot.json
+        └── trace.jsonl              ← with CLI --trace only
 ```
 
 After a run with RAG, you may also see `.chroma/` at the project root (vector DB files).
@@ -405,11 +421,65 @@ Use this after setup or when you change code.
 10. **Report** sets `final_report` + `report_json`
 11. **Runner** writes files under `outputs/{run_id}/`
 
-**Learning exercise:** Add a `print(state.keys())` in one node (temporarily), run CLI, see updates per step.
+**Better exercise:** Run with `--trace` and open `trace.jsonl` (no code changes needed):
+
+```bash
+insightflow research "your topic" --llm ollama --search duckduckgo --trace
+cat outputs/$(ls -t outputs | head -1)/trace.jsonl
+```
+
+Each line is JSON: `node`, `update_keys`, and a summary of what that step wrote.
 
 ---
 
-## 13. Configuration reference
+## 13. Trace mode (see every graph step)
+
+**CONCEPT:** `graph.stream()` vs `graph.invoke()`
+
+- `invoke()` — runs to END, returns final state only (fast, normal runs)
+- `stream()` — yields after **each node** (best for learning)
+
+```bash
+insightflow research "India jet engine challenges" \
+  --llm ollama --search duckduckgo --trace
+```
+
+Output: `outputs/{run_id}/trace.jsonl`
+
+Example line:
+
+```json
+{"step": 2, "node": "search", "update_keys": ["urls", "sources"], "update": {"urls_added": 5}}
+```
+
+Read the trace alongside [LABS.md](LABS.md) Lab 3.
+
+---
+
+## 14. Example scripts (one concept each)
+
+Run from project root:
+
+```bash
+python examples/01_search_only.py "your query"
+python examples/02_scrape_one_url.py https://en.wikipedia.org/wiki/Jet_engine
+python examples/03_planner_only.py "your topic"
+python examples/04_rag_mini.py
+python examples/05_run_graph.py "topic" --trace
+```
+
+See [examples/README.md](../examples/README.md) for what each teaches.
+
+---
+
+## 15. Glossary and labs
+
+- **[GLOSSARY.md](GLOSSARY.md)** — agent, state, reducer, RAG, router, etc. with file pointers
+- **[LABS.md](LABS.md)** — 10+ exercises (change MAX_URLS, read trace, break search, API poll)
+
+---
+
+## 16. Configuration reference
 
 From [`.env.example`](../.env.example):
 
@@ -427,7 +497,7 @@ CLI flags `--llm` and `--search` override env for that run only.
 
 ---
 
-## 14. Troubleshooting
+## 17. Troubleshooting
 
 | Problem | Likely cause | Fix |
 |---------|--------------|-----|
@@ -441,11 +511,10 @@ CLI flags `--llm` and `--search` override env for that run only.
 
 ---
 
-## 15. What to build next (Phase 2)
+## 18. What to build next (Phase 2)
 
 Ideas to extend learning (not implemented yet):
 
-- Stream graph events to the CLI (see LangGraph `stream`)
 - SQLite job store for API instead of in-memory dict
 - PDF scraping
 - Postgres checkpointing for long runs
@@ -453,7 +522,7 @@ Ideas to extend learning (not implemented yet):
 
 ---
 
-## 16. Quick reference commands
+## 19. Quick reference commands
 
 ```bash
 # Activate
@@ -462,8 +531,11 @@ cd /Users/pankaj/Documents/InsightFlow && source .venv/bin/activate
 # Tests
 pytest tests/ -v
 
-# Local research
-insightflow research "your topic" --llm ollama --search duckduckgo -v
+# Local research (with step-by-step trace)
+insightflow research "your topic" --llm ollama --search duckduckgo --trace
+
+# Example scripts
+python examples/01_search_only.py
 
 # API
 insightflow serve --port 8000
@@ -474,7 +546,7 @@ ls -t outputs | head -1 | xargs -I{} open outputs/{}/report.md
 
 ---
 
-## 17. Related reading order (files only)
+## 20. Related reading order (files only)
 
 1. `state.py` → `schemas.py` → `config.py`
 2. `tools/search.py` → `tools/scrape.py` → `tools/rag.py`

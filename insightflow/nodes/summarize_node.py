@@ -1,4 +1,12 @@
-"""Summarize node: compress findings into rolling memory."""
+"""
+Graph node: Summarizer — compress facts + RAG context into rolling memory.
+
+CONCEPT: Agent memory
+  state["memory"] holds a running synthesis — later nodes (report) read this
+  instead of re-processing all raw chunks (saves tokens, improves coherence).
+
+Unlike planner/validate, this uses plain llm.invoke (free-form summary text).
+"""
 
 import logging
 

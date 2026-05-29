@@ -1,4 +1,16 @@
-"""RAG: chunk documents, index in Chroma, retrieve context."""
+"""
+RAG (Retrieval-Augmented Generation) — index scraped text, retrieve relevant chunks.
+
+CONCEPT: RAG
+  1) Chunk long documents into smaller pieces
+  2) Embed chunks into vectors (Ollama nomic-embed-text)
+  3) Store in vector DB (Chroma)
+  4) At query time: find chunks most similar to the topic → feed to LLM
+
+Why RAG here? Validates/summarizes with the most relevant passages, not full pages.
+
+Files on disk: .chroma/ (gitignored)
+"""
 
 import logging
 from pathlib import Path
@@ -16,11 +28,16 @@ CHROMA_DIR = Path(".chroma")
 
 
 class RAGStore:
-    """Per-run vector store for retrieved context."""
+    """
+    Per-run vector store — one Chroma collection per research job.
+
+    run_id in collection name avoids mixing chunks from different topics.
+    """
 
     def __init__(self, run_id: str):
         self.run_id = run_id
         self.collection_name = f"run_{run_id.replace('-', '_')[:48]}"
+        # Splitter: break long articles into ~800-char chunks with overlap for context continuity
         self._splitter = RecursiveCharacterTextSplitter(
             chunk_size=800,
             chunk_overlap=100,
@@ -29,6 +46,7 @@ class RAGStore:
         self._vectorstore: Chroma | None = None
 
     def _get_store(self) -> Chroma:
+        """Lazy init — only create DB when we actually have documents to index."""
         if self._vectorstore is None:
             CHROMA_DIR.mkdir(parents=True, exist_ok=True)
             self._vectorstore = Chroma(
@@ -39,7 +57,11 @@ class RAGStore:
         return self._vectorstore
 
     def index_chunks(self, chunks: list[dict[str, Any]]) -> int:
-        """Index extracted chunks. Returns number of documents indexed."""
+        """
+        Embed and store scraped chunks.
+
+        metadata (url, title) is stored with each vector for citation in retrieval.
+        """
         documents: list[Document] = []
         for chunk in chunks:
             text = chunk.get("text", "")
@@ -62,6 +84,7 @@ class RAGStore:
         return len(documents)
 
     def retrieve(self, query: str, k: int = 5) -> list[Document]:
+        """Similarity search — chunks whose embeddings are closest to query embedding."""
         store = self._get_store()
         try:
             return store.similarity_search(query, k=k)
@@ -70,6 +93,7 @@ class RAGStore:
             return []
 
     def retrieve_context(self, query: str, k: int = 5) -> str:
+        """Format top-k chunks as one string for LLM prompts / state memory."""
         docs = self.retrieve(query, k=k)
         if not docs:
             return ""

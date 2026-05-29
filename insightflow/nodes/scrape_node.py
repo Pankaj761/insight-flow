@@ -1,4 +1,14 @@
-"""Scrape node: fetch content from discovered URLs."""
+"""
+Graph node: Scrape — download pages and extract article text.
+
+CONCEPT: Tool chain
+  Search finds URLs → scrape fetches content → extract normalizes chunks.
+
+Uses tools/scrape.py (httpx + trafilatura), not inline HTTP in this file.
+
+Output: extracted_chunks — list of {url, title, text, chunk_id}
+Router (graph/router.py) may send flow back to search if ALL scrapes fail.
+"""
 
 import logging
 
