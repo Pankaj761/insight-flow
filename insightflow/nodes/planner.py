@@ -1,0 +1,49 @@
+"""Planner node: generate search queries for the research topic."""
+
+import logging
+
+from langchain_core.language_models import BaseChatModel
+
+from insightflow.schemas import PlannerOutput
+from insightflow.state import ResearchState
+from insightflow.utils import invoke_structured
+
+logger = logging.getLogger(__name__)
+
+SYSTEM_PROMPT = """You are a research planning agent.
+Given a research topic, produce 3-5 diverse web search queries that will help
+gather comprehensive information: challenges, history, recent developments, and expert views.
+Output only the structured queries."""
+
+
+def _fallback_queries(topic: str) -> list[str]:
+    return [
+        f"{topic} challenges",
+        f"{topic} history",
+        f"{topic} latest developments",
+        f"{topic} expert analysis",
+    ]
+
+
+def planner_node(state: ResearchState, llm: BaseChatModel) -> dict:
+    topic = state.get("topic", "")
+    if not topic:
+        return {"errors": ["Missing topic in state"]}
+
+    try:
+        output = invoke_structured(
+            llm,
+            PlannerOutput,
+            SYSTEM_PROMPT,
+            f"Research topic: {topic}",
+        )
+        queries = output.queries[:6]
+    except Exception as exc:
+        logger.warning("Planner LLM failed, using fallback queries: %s", exc)
+        queries = _fallback_queries(topic)
+        return {
+            "search_queries": queries,
+            "errors": [f"Planner fallback used: {exc}"],
+        }
+
+    return {"search_queries": queries}
